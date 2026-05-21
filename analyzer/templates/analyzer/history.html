@@ -1,0 +1,31 @@
+{% extends 'analyzer/base.html' %}
+{% block content %}
+<div class="search-label">Recent Search History</div>
+
+<div class="table-wrap">
+    <table>
+        <thead>
+            <tr>
+                <th>Search Query / URL</th>
+                <th>Time Scanned</th>
+                <th style="text-align: right;">Results Found</th>
+            </tr>
+        </thead>
+        <tbody>
+            {% for log in logs %}
+            <tr>
+                <td style="max-width: 400px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;">
+                    <span class="product-info-src" style="font-size: 12px;">{{ log.url }}</span>
+                </td>
+                <td><span style="color: var(--muted); font-size: 13px;">{{ log.timestamp|date:"M d, Y - h:i A" }}</span></td>
+                <td style="text-align: right;">
+                    <span style="font-family: var(--mono); color: var(--blue); font-weight: bold;">{{ log.results_found }}</span>
+                </td>
+            </tr>
+            {% empty %}
+            <tr><td colspan="3" style="text-align:center; padding: 2rem; color: var(--muted);">No previous searches found.</td></tr>
+            {% endfor %}
+        </tbody>
+    </table>
+</div>
+{% endblock %}

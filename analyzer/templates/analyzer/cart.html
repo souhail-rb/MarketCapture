@@ -1,0 +1,61 @@
+{% extends 'analyzer/base.html' %}
+{% block content %}
+<div class="search-label">Your Saved Products</div>
+
+<div class="stats-grid" style="grid-template-columns: 1fr;">
+    <div class="stat-card s-blue" style="display: flex; justify-content: space-between; align-items: center;">
+        <div>
+            <div class="stat-label">Total Estimated Value</div>
+            <div class="stat-val">${{ total_price|floatformat:2 }}</div>
+        </div>
+        <div class="stat-change neu">{{ saved_products|length }} items saved in cart</div>
+    </div>
+</div>
+
+<div class="table-wrap">
+    <table>
+        <thead>
+            <tr>
+                <th>Product</th>
+                <th>Source</th>
+                <th>Live Price</th>
+                <th style="text-align: right;">Actions</th>
+            </tr>
+        </thead>
+        <tbody>
+            {% for product in saved_products %}
+            <tr>
+                <td>
+                    <div class="product-cell">
+                        <div class="product-thumb">
+                            {% if product.image %}
+                                <img src="{{ product.image }}" alt="">
+                            {% else %}
+                                <svg viewBox="0 0 24 24"><rect x="2" y="3" width="20" height="14" rx="2"/></svg>
+                            {% endif %}
+                        </div>
+                        <div class="product-info-name">{{ product.name }}</div>
+                    </div>
+                </td>
+                <td><div class="product-info-src">{{ product.source }}</div></td>
+                <td class="price-col">{{ product.price }}</td>
+                <td>
+                    <div style="display: flex; gap: 8px; justify-content: flex-end;">
+                        <a href="{{ product.url }}" target="_blank" class="row-btn">
+                            <svg viewBox="0 0 24 24"><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/><polyline points="15 3 21 3 21 9"/><line x1="10" y1="14" x2="21" y2="3"/></svg>
+                            Visit
+                        </a>
+                        <form action="{% url 'delete_product' product.id %}" method="post" style="margin: 0;">
+                            {% csrf_token %}
+                            <button type="submit" class="row-btn" style="color: var(--red); border-color: var(--red-dim);" title="Remove">❌</button>
+                        </form>
+                    </div>
+                </td>
+            </tr>
+            {% empty %}
+            <tr><td colspan="4" style="text-align:center; padding: 2rem; color: var(--muted);">Your cart is empty. Scan products to save them here.</td></tr>
+            {% endfor %}
+        </tbody>
+    </table>
+</div>
+{% endblock %}

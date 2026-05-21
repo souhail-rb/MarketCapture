@@ -1,0 +1,383 @@
+{% extends 'analyzer/base.html' %}
+{% block content %}
+
+    <!-- Search -->
+    <div class="search-wrap">
+        <div class="search-label">Scan target</div>
+        <form method="POST" class="search-row">
+            {% csrf_token %}
+            <input type="text" name="url" class="search-field" placeholder="Paste a link here" required>
+            <button type="submit" class="btn-analyze">Analyze →</button>
+        </form>
+    </div>
+
+    <!-- Recent Search Volume Chart -->
+    {% if chart_values %}
+    <div class="table-section" id="chart-section" style="background: var(--surface); border: 1px solid var(--border); border-radius: 12px; padding: 20px; margin-bottom: 2rem;">
+        <div class="search-label">Recent Search Volume (Results Found)</div>
+        <canvas id="searchChart" height="80"></canvas>
+    </div>
+    {% endif %}
+
+    <!-- Loading Spinner -->
+    <div id="loading-section" style="display: none; text-align: center; margin: 3rem 0;">
+        <div class="spinner-loader"></div>
+        <p style="font-family: var(--mono); color: var(--muted); font-size: 11px; letter-spacing: 0.08em; margin-top: 1rem;">ANALYZING MARKET DATA & TRACKING PRICES... PLEASE WAIT.</p>
+    </div>
+
+    {% if error %}
+    <!-- Error Alert Bar -->
+    <div class="alert-bar" id="errorBar" style="background: var(--red-dim); border-color: var(--red); color: var(--red);">
+        <span class="alert-icon">⚠️</span>
+        <span><strong>Scan Failed:</strong> {{ error }}</span>
+        <button class="alert-close" onclick="document.getElementById('errorBar').remove()">×</button>
+    </div>
+    {% endif %}
+
+    {% if report %}
+
+    <!-- Alert Bar -->
+    {% if report.price_drop_alert %}
+    <div class="alert-bar" id="alertBar">
+        <span class="alert-icon">⚡️</span>
+        <span>Price drop detected — <strong>{{ report.price_drop_alert.name }}</strong> dropped {{ report.price_drop_alert.drop_pct }}% (now {{ report.price_drop_alert.current_price }} down from {{ report.price_drop_alert.original_price }}).</span>
+        <button class="alert-close" onclick="document.getElementById('alertBar').remove()">×</button>
+    </div>
+    {% endif %}
+
+    <!-- Stats -->
+    <div class="stats-grid">
+        <div class="stat-card s-blue">
+            <div class="stat-label">Products found</div>
+            <div class="stat-val">{{ report.stats.total_products }}</div>
+            <div class="stat-change neu">across {{ report.stats.source_count }} sources</div>
+        </div>
+        <div class="stat-card s-green">
+            <div class="stat-label">Lowest price</div>
+            <div class="stat-val">{{ report.cheapest.price_display }}</div>
+            <div class="stat-change up">▼ Best deal found</div>
+        </div>
+        <div class="stat-card s-amber">
+            <div class="stat-label">Price spread</div>
+            <div class="stat-val">{{ report.stats.spread_display }}</div>
+            <div class="stat-change neu">min → max range</div>
+        </div>
+        <div class="stat-card s-muted">
+            <div class="stat-label">Last scan</div>
+            <div class="stat-val" style="font-size:16px; margin-top:3px;">{{ report.stats.scan_time }}</div>
+            <div class="stat-change neu">Auto-refresh on</div>
+        </div>
+    </div>
+
+    <!-- Hero Cards -->
+    <div class="hero-section-label">Top picks</div>
+    <div class="hero-grid">
+
+        <div class="hero-card">
+            <div class="hero-card-top hc-green"></div>
+            <div class="hero-img-area">
+                {% if report.cheapest.image %}
+                    <img src="{{ report.cheapest.image }}" alt="{{ report.cheapest.name }}">
+                {% else %}
+                    <div class="hero-img-placeholder">
+                        <svg viewBox="0 0 24 24"><rect x="2" y="3" width="20" height="14" rx="2"/><line x1="8" y1="21" x2="16" y2="21"/><line x1="12" y1="17" x2="12" y2="21"/></svg>
+                    </div>
+                {% endif %}
+            </div>
+            <div class="hero-body">
+                <div class="hero-badge badge-green">Cheapest Deal</div>
+                <div class="hero-name">{{ report.cheapest.name }}</div>
+                <div class="hero-price price-green">{{ report.cheapest.price_display }}</div>
+                <div class="hero-meta">
+                    <span>{{ report.cheapest.source }}</span>
+                    {% if report.cheapest.discount_pct > 0 %}
+                        <span style="color: var(--green); font-family: var(--mono); font-size: 10px;">▼ {{ report.cheapest.discount_pct }}% OFF</span>
+                    {% endif %}
+                </div>
+                <div style="display: flex; gap: 8px; margin-top: auto;">
+                    <a href="{{ report.cheapest.url }}" target="_blank" class="btn-visit" style="flex: 1;">
+                        <svg viewBox="0 0 24 24"><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/><polyline points="15 3 21 3 21 9"/><line x1="10" y1="14" x2="21" y2="3"/></svg>
+                        View Deal
+                    </a>
+                    {% if user.is_authenticated %}
+                    <form action="{% url 'save_product' %}" method="post" style="flex: 1; display: flex;">
+                        {% csrf_token %}
+                        <input type="hidden" name="name" value="{{ report.cheapest.name }}">
+                        <input type="hidden" name="price" value="{{ report.cheapest.price_display }}">
+                        <input type="hidden" name="url" value="{{ report.cheapest.url }}">
+                        <input type="hidden" name="image" value="{{ report.cheapest.image|default:'' }}">
+                        <input type="hidden" name="source" value="{{ report.cheapest.source }}">
+                        <button type="submit" class="btn-visit" style="width: 100%;">Save</button>
+                    </form>
+                    {% endif %}
+                </div>
+            </div>
+        </div>
+
+        {% if report.biggest_discount %}
+        <div class="hero-card">
+            <div class="hero-card-top hc-amber"></div>
+            <div class="hero-img-area">
+                {% if report.biggest_discount.image %}
+                    <img src="{{ report.biggest_discount.image }}" alt="{{ report.biggest_discount.name }}">
+                {% else %}
+                    <div class="hero-img-placeholder">
+                        <svg viewBox="0 0 24 24"><path d="M20.59 13.41l-7.17 7.17a2 2 0 0 1-2.83 0L2 12V2h10l8.59 8.59a2 2 0 0 1 0 2.82z"></path><line x1="7" y1="7" x2="7.01" y2="7"></line></svg>
+                    </div>
+                {% endif %}
+            </div>
+            <div class="hero-body">
+                <div class="hero-badge badge-amber">Biggest Discount</div>
+                <div class="hero-name">{{ report.biggest_discount.name }}</div>
+                <div class="hero-price price-amber">▼ {{ report.biggest_discount.discount_pct }}% OFF</div>
+                <div class="hero-meta">
+                    <span>{{ report.biggest_discount.source }}</span>
+                    <span style="font-size: 11px;"><span style="text-decoration: line-through; opacity: 0.7;">{{ report.biggest_discount.original_price }}</span> → {{ report.biggest_discount.price_display }}</span>
+                </div>
+                <div style="display: flex; gap: 8px; margin-top: auto;">
+                    <a href="{{ report.biggest_discount.url }}" target="_blank" class="btn-visit" style="flex: 1;">
+                        <svg viewBox="0 0 24 24"><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/><polyline points="15 3 21 3 21 9"/><line x1="10" y1="14" x2="21" y2="3"/></svg>
+                        View Deal
+                    </a>
+                    {% if user.is_authenticated %}
+                    <form action="{% url 'save_product' %}" method="post" style="flex: 1; display: flex;">
+                        {% csrf_token %}
+                        <input type="hidden" name="name" value="{{ report.biggest_discount.name }}">
+                        <input type="hidden" name="price" value="{{ report.biggest_discount.price_display }}">
+                        <input type="hidden" name="url" value="{{ report.biggest_discount.url }}">
+                        <input type="hidden" name="image" value="{{ report.biggest_discount.image|default:'' }}">
+                        <input type="hidden" name="source" value="{{ report.biggest_discount.source }}">
+                        <button type="submit" class="btn-visit" style="width: 100%;">Save</button>
+                    </form>
+                    {% endif %}
+                </div>
+            </div>
+        </div>
+        {% else %}
+        <div class="hero-card">
+            <div class="hero-card-top hc-amber"></div>
+            <div class="hero-img-area"><div class="hero-img-placeholder"><svg viewBox="0 0 24 24"><path d="M20.59 13.41l-7.17 7.17a2 2 0 0 1-2.83 0L2 12V2h10l8.59 8.59a2 2 0 0 1 0 2.82z"></path><line x1="7" y1="7" x2="7.01" y2="7"></line></svg></div></div>
+            <div class="hero-body" style="justify-content: center; text-align: center;">
+                <div class="hero-badge badge-amber">No Major Deals</div>
+                <p style="font-size: 12px; color: var(--muted); margin-top: 10px;">We couldn't find any significant discounts in this scan.</p>
+            </div>
+        </div>
+        {% endif %}
+
+        <div class="hero-card">
+            <div class="hero-card-top hc-red"></div>
+            <div class="hero-img-area">
+                {% if report.expensive.image %}
+                    <img src="{{ report.expensive.image }}" alt="{{ report.expensive.name }}">
+                {% else %}
+                    <div class="hero-img-placeholder">
+                        <svg viewBox="0 0 24 24"><path d="M12 2l3.09 6.26L22 9.27l-5 4.87 1.18 6.88L12 17.77l-6.18 3.25L7 14.14 2 9.27l6.91-1.01L12 2z"/></svg>
+                    </div>
+                {% endif %}
+            </div>
+            <div class="hero-body">
+                <div class="hero-badge badge-red">Premium Pick</div>
+                <div class="hero-name">{{ report.expensive.name }}</div>
+                <div class="hero-price price-red">{{ report.expensive.price_display }}</div>
+                <div class="hero-meta">
+                    <span>{{ report.expensive.source }}</span>
+                    {% if report.expensive.discount_pct > 0 %}
+                        <span style="color: var(--green); font-family: var(--mono); font-size: 10px;">▼ {{ report.expensive.discount_pct }}% OFF</span>
+                    {% endif %}
+                </div>
+                <div style="display: flex; gap: 8px; margin-top: auto;">
+                    <a href="{{ report.expensive.url }}" target="_blank" class="btn-visit" style="flex: 1;">
+                        <svg viewBox="0 0 24 24"><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/><polyline points="15 3 21 3 21 9"/><line x1="10" y1="14" x2="21" y2="3"/></svg>
+                        View Product
+                    </a>
+                    {% if user.is_authenticated %}
+                    <form action="{% url 'save_product' %}" method="post" style="flex: 1; display: flex;">
+                        {% csrf_token %}
+                        <input type="hidden" name="name" value="{{ report.expensive.name }}">
+                        <input type="hidden" name="price" value="{{ report.expensive.price_display }}">
+                        <input type="hidden" name="url" value="{{ report.expensive.url }}">
+                        <input type="hidden" name="image" value="{{ report.expensive.image|default:'' }}">
+                        <input type="hidden" name="source" value="{{ report.expensive.source }}">
+                        <button type="submit" class="btn-visit" style="width: 100%;">Save</button>
+                    </form>
+                    {% endif %}
+                </div>
+            </div>
+        </div>
+
+    </div>
+
+    <!-- Table -->
+    <div class="table-section">
+        <div class="table-header">
+            <div class="table-title">All results ({{ report.all_products|length }})</div>
+        </div>
+        <div class="table-wrap">
+            <table>
+                <thead>
+                    <tr>
+                        <th>Product</th>
+                        <th>Original Price</th>
+                        <th>Discount</th>
+                        <th style="text-align: right;">Live Price</th>
+                        <th></th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for product in report.all_products %}
+                    <tr>
+                        <td>
+                            <div class="product-cell">
+                                <div class="product-thumb">
+                                    {% if product.image %}
+                                        <img src="{{ product.image }}" alt="">
+                                    {% else %}
+                                        <svg viewBox="0 0 24 24"><rect x="2" y="3" width="20" height="14" rx="2"/><line x1="8" y1="21" x2="16" y2="21"/><line x1="12" y1="17" x2="12" y2="21"/></svg>
+                                    {% endif %}
+                                </div>
+                                <div>
+                                    <div class="product-info-name">{{ product.name }}</div>
+                                    <div class="product-info-src">{{ product.source }}</div>
+                                </div>
+                            </div>
+                        </td>
+                        <td>
+                            {% if product.original_price and product.original_price != product.price_numeric %}
+                                <span style="font-family: var(--mono); font-size:12px; text-decoration: line-through; color: var(--muted);">{{ product.original_price|floatformat:2 }}</span>
+                            {% else %}
+                                <span style="color: var(--muted); font-family: var(--mono); font-size:12px;">—</span>
+                            {% endif %}
+                        </td>
+                        <td>
+                            {% if product.discount_pct > 0 %}
+                                <span class="trend-dn">▼ {{ product.discount_pct }}%</span>
+                            {% else %}
+                                <span style="color: var(--muted); font-family: var(--mono); font-size:12px;">—</span>
+                            {% endif %}
+                        </td>
+                        <td class="price-col">{{ product.price_display }}</td>
+                        <td>
+                            <div style="display: flex; gap: 6px; justify-content: flex-end;">
+                                <a href="{{ product.url }}" target="_blank" class="row-btn">
+                                    <svg viewBox="0 0 24 24"><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/><polyline points="15 3 21 3 21 9"/><line x1="10" y1="14" x2="21" y2="3"/></svg>
+                                    Visit
+                                </a>
+                                {% if user.is_authenticated %}
+                                <form action="{% url 'save_product' %}" method="post" style="margin: 0;">
+                                    {% csrf_token %}
+                                    <input type="hidden" name="name" value="{{ product.name }}">
+                                    <input type="hidden" name="price" value="{{ product.price_display }}">
+                                    <input type="hidden" name="url" value="{{ product.url }}">
+                                    <input type="hidden" name="image" value="{{ product.image|default:'' }}">
+                                    <input type="hidden" name="source" value="{{ product.source }}">
+                                    <button type="submit" class="row-btn" title="Save Product">
+                                        <svg viewBox="0 0 24 24" style="width: 14px; height: 14px;"><path d="M19 21l-7-5-7 5V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2z"/></svg>
+                                    </button>
+                                </form>
+                                {% endif %}
+                            </div>
+                        </td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    </div>
+
+    {% endif %}
+
+{% block scripts %}
+<script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+<script>
+    document.addEventListener("DOMContentLoaded", function() {
+        const form = document.querySelector('form.search-row');
+        const loadingSection = document.getElementById('loading-section');
+        const submitBtn = form.querySelector('button[type="submit"]');
+
+        if (form) {
+            form.addEventListener('submit', function() {
+                // Hide existing report sections if they exist
+                const reportSections = document.querySelectorAll('.alert-bar, .stats-grid, .hero-section-label, .hero-grid, .table-section, #chart-section');
+                reportSections.forEach(sec => {
+                    if (sec) sec.style.display = 'none';
+                });
+
+                // Show the loading spinner
+                if (loadingSection) {
+                    loadingSection.style.display = 'block';
+                }
+                
+                // Disable the button
+                if (submitBtn) {
+                    submitBtn.disabled = true;
+                    submitBtn.textContent = 'ANALYZING...';
+                }
+            });
+        }
+        
+        // Initialize Chart.js
+        const ctx = document.getElementById('searchChart');
+        if (ctx) {
+            new Chart(ctx.getContext('2d'), {
+                type: 'line',
+                data: {
+                    labels: {{ chart_labels|safe }},
+                    datasets: [{
+                        label: 'Results Found',
+                        data: {{ chart_values|safe }},
+                        borderColor: '#00f2fe',
+                        backgroundColor: 'rgba(0, 242, 254, 0.1)',
+                        borderWidth: 2,
+                        fill: true,
+                        tension: 0.4
+                    }]
+                },
+                options: {
+                    responsive: true,
+                    plugins: {
+                        legend: { display: false }
+                    },
+                    scales: {
+                        y: {
+                            beginAtZero: true,
+                            grid: { color: 'rgba(148, 163, 184, 0.1)' },
+                            ticks: { color: '#94a3b8' }
+                        },
+                        x: {
+                            grid: { display: false },
+                            ticks: { color: '#94a3b8' }
+                        }
+                    }
+                }
+            });
+        }
+        
+        // Asynchronous Save to Cart (Prevents page reload)
+        const saveForms = document.querySelectorAll('form[action="{% url 'save_product' %}"]');
+        saveForms.forEach(form => {
+            form.addEventListener('submit', function(e) {
+                e.preventDefault(); // Stop the page from refreshing
+                
+                const btn = form.querySelector('button[type="submit"]');
+                const originalContent = btn.innerHTML;
+                
+                // Show visual feedback that it saved
+                btn.innerHTML = '✓';
+                btn.style.color = 'var(--green)';
+                btn.disabled = true;
+
+                const formData = new FormData(form);
+                fetch(form.action, {
+                    method: 'POST',
+                    body: formData,
+                    headers: { 'X-Requested-With': 'XMLHttpRequest' }
+                }).then(response => {
+                    // Revert the button back to normal after 2 seconds
+                    setTimeout(() => { btn.innerHTML = originalContent; btn.style.color = ''; btn.disabled = false; }, 2000);
+                }).catch(error => console.error('Error:', error));
+            });
+        });
+    });
+</script>
+{% endblock %}
+{% endblock %}
